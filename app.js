@@ -69,7 +69,29 @@ async function keepScreenAwake(){
 }
 /* 页面可见时重新申请常亮（锁屏回来续上） */
 document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState==='visible'&&!wakeLock){keepScreenAwake();}
+  if(document.visibilityState==='visible'){
+    /* 回到前台:重新申请屏幕常亮 */
+    if(!wakeLock)keepScreenAwake();
+    /* 跑步中切回来:提示续跑+立刻刷新GPS */
+    if(tracking&&mode==='gps'){
+      if(navigator.geolocation&&watchId){
+        /* 重启 watch(触发立即定位) */
+        navigator.geolocation.clearWatch(watchId);
+        startGPS();
+      }
+      var gap=Math.floor((Date.now()-(window.__lastVisible||Date.now()))/1000);
+      if(gap>10){
+        toast('欢迎回来！离开了 '+gap+' 秒，轨迹已继续记录');
+        banner('继续跑！','🏃');
+      }
+      /* iOS 补点:系统缓存的后台位置会在 watch 重启后吐出 */
+    }
+    window.__lastVisible=Date.now();
+  } else {
+    window.__lastVisible=Date.now();
+    /* 切后台前:立即保存会话(防杀进程) */
+    if(typeof saveSession==='function')saveSession();
+  }
 });
 
 /* 微信内置浏览器检测：强烈提示用系统浏览器（GPS+瓦片兼容性） */
@@ -437,7 +459,7 @@ function seedRivalNearby(){
 /* ====== 轨迹显示（WGS→GCJ 转换以对齐高德底图）====== */
 function renderTrace(){
   if(!traceLine){
-    traceLine=L.polyline([],{color:'#fff',weight:4,opacity:.95}).addTo(map);
+    traceLine=L.polyline([],{color:'#ff5c5c',weight:5,opacity:.95}).addTo(map);
   }
   var dispTrace=trace.map(function(p){var g=wgs2gcj(p.lat,p.lng);return [g.lat,g.lng];});
   traceLine.setLatLngs(dispTrace);
@@ -645,7 +667,7 @@ function startRun(){
     $('stGain').textContent='0格';
     $('mainBtn').textContent='结束圈地';
     $('mainBtn').classList.add('run');
-    $('stateTxt').innerHTML='<b class="warn">● 记录中</b> 沿着一块区域跑一圈 · 出现金色预览时松手方向回环';
+    $('stateTxt').innerHTML='<b class="warn">● 记录中</b> 绕一圈回环圈地 · 切出App回来轨迹不丢';
     banner('开跑！围成环就是你的地','🏃');
     beep(520,.12,'triangle',.08);
     if(!watchId)startGPS();
@@ -707,7 +729,7 @@ function endRun(){
   /* 轨迹保留展示（结算后 10 秒再淡出，让用户看到自己跑的路线） */
   if(loopPreview){map.removeLayer(loopPreview);loopPreview=null;}
   if(traceLine){
-    traceLine.setStyle({color:'#4de3ff',opacity:.85});
+    traceLine.setStyle({color:'#ff7854',opacity:.85});
     var keepLine=traceLine;
     setTimeout(function(){
       try{keepLine.setStyle({opacity:.0});}catch(e){}
