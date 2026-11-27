@@ -1,0 +1,17 @@
+{
+  "name": "跑步圈地 GPS",
+  "short_name": "跑步圈地",
+  "description": "KYRO 式 GPS 跑步圈地游戏：跑一圈，地就是你的",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#10141c",
+  "theme_color": "#10141c",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}

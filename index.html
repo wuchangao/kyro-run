@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#10141c">
+<title>跑步圈地 · GPS</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  :root{--bg:#10141c;--panel:#1a2030;--gold:#ffd166;--txt:#eef1f8;--dim:#7a8199;--cyan:#4de3ff;--pink:#ff5c8a;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);}
+  body{font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;color:var(--txt);}
+  #map{position:absolute;inset:0;background:#0d1017;}
+  .leaflet-container{background:#0d1017;}
+  .amap-dark{opacity:.92;}
+
+  /* ===== 顶栏(品牌+个人信息) ===== */
+  .top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+    padding:max(8px,env(safe-area-inset-top)) 12px 6px;z-index:1000;
+    background:linear-gradient(180deg,rgba(16,20,28,.92),rgba(16,20,28,0));pointer-events:none;}
+  .top>*{pointer-events:auto;}
+  .brand{font-size:13px;font-weight:900;letter-spacing:1px;text-shadow:0 2px 6px rgba(0,0,0,.8);}
+  .brand span{color:var(--gold);}
+  .me{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--txt);background:rgba(16,20,28,.82);
+    padding:4px 9px;border-radius:12px;backdrop-filter:blur(4px);}
+  .me .dot{width:9px;height:9px;border-radius:3px;background:var(--gold);}
+  .me b{color:var(--gold);font-variant-numeric:tabular-nums;}
+
+  /* ===== 跑步中 HUD:改为左上紧凑竖排(不挡地图控件) ===== */
+  .hud{position:fixed;left:10px;top:max(52px,calc(env(safe-area-inset-top)+52px));z-index:1000;
+    display:flex;flex-direction:column;gap:4px;pointer-events:none;width:88px;}
+  .hud .st{background:rgba(26,32,48,.78);border-radius:7px;padding:3px 7px;backdrop-filter:blur(3px);
+    display:flex;justify-content:space-between;align-items:baseline;}
+  .hud .st .v{font-size:13px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;}
+  .hud .st .l{font-size:9px;color:var(--dim);}
+
+  /* ===== GPS 状态组(精度/心跳/日志) 顶部竖排 ===== */
+  .gpsbox{position:fixed;left:10px;top:max(196px,calc(env(safe-area-inset-top)+196px));z-index:1500;pointer-events:none;}
+
+  /* ===== 底部控制区 ===== */
+  .ctl{position:fixed;left:0;right:0;bottom:0;padding:8px 12px max(10px,env(safe-area-inset-bottom));z-index:1000;
+    background:linear-gradient(0deg,rgba(16,20,28,.95),rgba(16,20,28,0));display:flex;gap:10px;align-items:center;}
+  .state{flex:1;font-size:11px;color:var(--dim);line-height:1.4;text-shadow:0 1px 3px #000;pointer-events:none;}
+  .state b{color:var(--cyan);}
+  .state .warn{color:var(--pink);font-weight:700;}
+  .btn{padding:12px 22px;background:linear-gradient(135deg,var(--cyan),#2b9fd4);color:#06222e;border:none;
+    border-radius:14px;font-size:15px;font-weight:900;cursor:pointer;letter-spacing:1px;box-shadow:0 4px 16px rgba(77,227,255,.3);}
+  .btn:active{transform:scale(.96);}
+  .btn.run{background:linear-gradient(135deg,#ff7854,#ff5c8a);color:#fff;box-shadow:0 4px 16px rgba(255,92,138,.35);}
+
+  .banner{position:fixed;left:50%;top:20%;transform:translateX(-50%);font-size:20px;font-weight:900;color:var(--gold);
+    text-shadow:0 0 18px rgba(255,209,102,.7),0 2px 4px #000;opacity:0;pointer-events:none;z-index:1100;
+    white-space:nowrap;text-align:center;line-height:1.5;}
+  .banner.pop{animation:bpop 1.6s ease;}
+  @keyframes bpop{0%{opacity:0;transform:translateX(-50%) scale(.5)}15%{opacity:1;transform:translateX(-50%) scale(1.12)}75%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0}}
+
+  .ov{position:fixed;inset:0;background:rgba(8,10,16,.9);backdrop-filter:blur(10px);display:none;
+    align-items:center;justify-content:center;z-index:2000;padding:18px;}
+  .ov.show{display:flex;animation:fadein .3s;}
+  @keyframes fadein{from{opacity:0}}
+  .card{background:#151a28;border:1px solid rgba(255,255,255,.1);border-radius:20px;max-width:420px;width:100%;
+    padding:26px 24px;box-shadow:0 20px 60px rgba(0,0,0,.6);text-align:center;max-height:88dvh;overflow-y:auto;}
+  .card h1{margin:0 0 4px;font-size:27px;font-weight:900;letter-spacing:2px;}
+  .card h1 span{color:var(--gold);}
+  .card h2{margin:0 0 4px;font-size:19px;color:var(--gold);}
+  .card .tag{font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:14px;}
+  .card p{font-size:13px;line-height:1.95;color:var(--txt);margin:6px 0;text-align:left;}
+  .card p b{color:var(--cyan);}
+  .card p .g{color:var(--gold);font-weight:700;}
+  .card p .r{color:var(--pink);font-weight:700;}
+
+  /* ===== 新增:主菜单 ===== */
+  .logo{font-size:34px;font-weight:900;letter-spacing:3px;margin:6px 0 2px;}
+  .logo span{color:var(--gold);}
+  .logo-sub{font-size:11px;color:var(--dim);letter-spacing:2px;margin-bottom:22px;}
+  .menu-btn{display:block;width:100%;padding:15px;margin:10px 0;border:none;border-radius:16px;
+    font-size:16px;font-weight:900;letter-spacing:1px;cursor:pointer;position:relative;text-align:left;padding-left:56px;}
+  .menu-btn:active{transform:scale(.97);}
+  .menu-btn .mi{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:24px;}
+  .menu-btn .ms{display:block;font-size:10px;font-weight:400;color:inherit;opacity:.75;margin-top:2px;letter-spacing:0;}
+  .mb-run{background:linear-gradient(135deg,#ff7854,#ff5c8a);color:#fff;box-shadow:0 6px 20px rgba(255,92,138,.35);}
+  .ch-item{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:5px 0;border-radius:12px;
+    background:var(--panel);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:13px;color:var(--txt);}
+  .ch-item:active{transform:scale(.98);}
+  .ch-item.locked{opacity:.4;}
+  .ch-item .ci{font-size:20px;}
+  .ch-item .cn{flex:1;font-weight:700;}
+  .ch-item .cn small{display:block;font-size:9px;color:var(--dim);font-weight:400;margin-top:1px;}
+  .ch-item .cb{font-size:11px;color:var(--gold);white-space:nowrap;}
+  .mb-profile{background:var(--panel);color:var(--txt);border:1px solid rgba(255,255,255,.12);}
+  .menu-stats{display:flex;gap:6px;margin:16px 0 6px;}
+  .menu-stats .ms2{flex:1;background:var(--panel);border-radius:10px;padding:8px 4px;text-align:center;}
+  .menu-stats .ms2 .v{font-size:16px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;}
+  .menu-stats .ms2 .l{font-size:8px;color:var(--dim);margin-top:1px;}
+  .uid-line{font-size:10px;color:var(--dim);margin-top:10px;letter-spacing:1px;}
+  .uid-line b{color:var(--cyan);}
+
+  .modebtns{display:flex;gap:10px;margin:8px 0;}
+  .modebtn{flex:1;padding:14px 8px;border-radius:14px;border:1px solid rgba(255,255,255,.15);
+    background:var(--panel);color:var(--txt);cursor:pointer;font-size:14px;font-weight:700;line-height:1.4;}
+  .modebtn small{display:block;font-size:10px;color:var(--dim);font-weight:400;margin-top:3px;}
+  .modebtn:active{transform:scale(.96);}
+  .modebtn.gps{border-color:var(--cyan);}
+  .bigbtn{display:block;width:100%;padding:14px;margin-top:12px;background:linear-gradient(135deg,var(--cyan),#2b9fd4);
+    color:#06222e;border:none;border-radius:14px;font-size:16px;font-weight:900;cursor:pointer;letter-spacing:2px;}
+  .bigbtn:active{transform:scale(.97);}
+  .stats2{margin:12px 0 2px;text-align:left;}
+  .stats2 div{display:flex;justify-content:space-between;font-size:13px;padding:6px 2px;color:var(--dim);}
+  .stats2 div span:last-child{color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums;}
+  .toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:rgba(255,250,240,.95);color:#333;
+    font-size:12px;padding:7px 16px;border-radius:16px;z-index:2100;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;}
+  .toast.show{opacity:.96;}
+  .acc{position:fixed;top:max(196px,calc(env(safe-area-inset-top)+196px));left:10px;z-index:1000;font-size:10px;color:var(--dim);background:rgba(16,20,28,.7);
+    padding:3px 8px;border-radius:8px;display:none;}
+  .acc.bad{color:var(--pink);}
+  /* Leaflet 缩放按钮位置:右上,避开顶栏 */
+  .leaflet-top.leaflet-right{margin-top:46px;}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="top">
+  <div class="brand">跑步<span>圈地</span></div>
+  <div class="me" id="meChip"><span class="dot"></span><b id="myName" style="cursor:pointer">跑者</b> <b id="myArea">0.000</b> km²</div>
+</div>
+<div class="banner" id="banner"></div>
+
+<!-- 跑步中 HUD(左上竖排) -->
+<div class="hud" id="hud">
+  <div class="st"><span class="l">距离</span><span class="v" id="stDist">0.0km</span></div>
+  <div class="st"><span class="l">用时</span><span class="v" id="stTime">0:00</span></div>
+  <div class="st"><span class="l">圈地</span><span class="v" id="stGain">0格</span></div>
+</div>
+<div class="acc" id="acc"></div>
+
+<div class="ctl">
+  <div class="state" id="stateTxt">就绪</div>
+  <button class="btn" id="mainBtn">开始跑步</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- ===== 主菜单(新:进入 app 先看到这个) ===== -->
+<div class="ov show" id="menuOv">
+  <div class="card">
+    <div class="logo">跑步<span>圈地</span></div>
+    <div class="logo-sub">KYRO 式 · 跑一圈 地就是你的</div>
+    <div class="menu-stats">
+      <div class="ms2"><div class="v" id="msArea">0.000</div><div class="l">我的地盘 km²</div></div>
+      <div class="ms2"><div class="v" id="msRuns">0</div><div class="l">跑步次数</div></div>
+      <div class="ms2"><div class="v" id="msStreak">0</div><div class="l">连续天数</div></div>
+    </div>
+    <button class="menu-btn mb-run" id="mStartRun"><span class="mi">🏃</span>开始跑步<span class="ms">GPS 定位 · 出门圈一块地</span></button>
+    <div style="margin:10px 0 4px;font-size:13px;font-weight:800;color:var(--txt);">🎮 挑战模式<span style="font-size:10px;color:var(--dim);font-weight:400;">（室内随时玩）</span></div>
+    <div id="challengeList" style="margin:4px 0 6px;"></div>
+    <button class="menu-btn mb-profile" id="mProfile"><span class="mi">👤</span>跑者档案<span class="ms" id="mProfileName">跑者000</span></button>
+    <div class="uid-line">ID <b id="mUid">—</b></div>
+  </div>
+</div>
+
+<!-- 跑者档案 -->
+<div class="ov" id="profileOv">
+  <div class="card">
+    <h2>跑者档案</h2>
+    <div class="tag">你的地盘战绩</div>
+    <div class="stats2">
+      <div><span>跑者名</span><span id="pfName">—</span></div>
+      <div><span>唯一 ID</span><span id="pfUid">—</span></div>
+      <div><span>总地盘</span><span id="pfArea">0.000 km²</span></div>
+      <div><span>跑步次数</span><span id="pfRuns">0</span></div>
+      <div><span>连续天数</span><span id="pfStreak">0</span></div>
+      <div><span>抢过的地</span><span id="pfGrab">0 格</span></div>
+    </div>
+    <h2 style="font-size:15px;margin-top:14px;">成就 <span id="pfAchCount" style="color:var(--gold);font-size:12px;">0/12</span></h2>
+    <div id="pfAch" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 4px;"></div>
+    <h2 style="font-size:15px;margin-top:14px;">最近 7 次跑步</h2>
+    <div id="pfHistory" style="margin:8px 0 4px;text-align:left;"></div>
+    <button class="bigbtn" id="pfRename">改名</button>
+    <button class="bigbtn" id="pfClose" style="background:none;border:1px solid rgba(255,255,255,.2);color:var(--dim);font-size:13px;font-weight:400;">返回</button>
+  </div>
+</div>
+
+<!-- 单次跑步路线回放 -->
+<!-- 分享战报弹窗 -->
+<div class="ov" id="shareOv">
+  <div class="card" style="padding:14px;">
+    <h2 style="font-size:15px;">分享战报</h2>
+    <div class="tag">长按图片保存 / 发给朋友</div>
+    <div id="shareImgWrap" style="border-radius:12px;overflow:hidden;background:#0d1017;margin:6px 0;">
+      <img id="shareImg" style="width:100%;display:block;" alt="战报">
+    </div>
+    <button class="bigbtn" id="shareClose">完成</button>
+  </div>
+</div>
+<div class="ov" id="runMapOv">
+  <div class="card" style="padding:14px;">
+    <h2 id="rmTitle" style="font-size:16px;">路线回放</h2>
+    <div class="tag" id="rmSub">—</div>
+    <div id="rmMap" style="height:340px;border-radius:12px;overflow:hidden;background:#0d1017;margin:6px 0;"></div>
+    <button class="bigbtn" id="rmClose">返回档案</button>
+  </div>
+</div>
+
+<!-- 结算 -->
+<div class="ov" id="endOv">
+  <div class="card">
+    <h2>本次跑步结算</h2>
+    <div class="tag" id="endTag">跑出来的地图才是你的</div>
+    <div class="stats2">
+      <div><span>距离</span><span id="eDist">0 km</span></div>
+      <div><span>用时</span><span id="eTime">0:00</span></div>
+      <div><span>圈地</span><span id="eGain">+0 格</span></div>
+      <div><span>抢走别人的</span><span id="eSteal">0 格</span></div>
+      <div><span>被切走</span><span id="eLost">0 格</span></div>
+      <div><span>我的总地盘</span><span id="eArea">0 km²</span></div>
+    </div>
+    <button class="bigbtn" id="shareBtn" style="background:linear-gradient(135deg,#4dd0a4,#2b9fd4);color:#06222e;">📲 生成分享战报</button>
+    <button class="bigbtn" id="againBtn">回到主菜单</button>
+  </div>
+</div>
+
+<script src="leaflet.js"></script>
+<script src="sim.js"></script>
+<script src="achieve.js"></script>
+<script src="challenge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#10141c">
+<title>环境自检 · 跑步圈地</title>
+<style>
+  :root{--bg:#10141c;--panel:#1a2030;--gold:#ffd166;--txt:#eef1f8;--dim:#7a8199;--cyan:#4de3ff;--pink:#ff5c7a;--green:#4dd0a4;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'PingFang SC',sans-serif;}
+  .wrap{max-width:560px;margin:0 auto;padding:16px 16px 40px;}
+  h1{font-size:19px;margin:14px 0 4px;}
+  h1 span{color:var(--gold);}
+  .sub{font-size:11px;color:var(--dim);margin-bottom:14px;}
+  .check{background:var(--panel);border-radius:14px;padding:14px 16px;margin-bottom:10px;}
+  .check .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;}
+  .check .row b{font-weight:600;}
+  .ok{color:var(--green);font-weight:700;}
+  .bad{color:var(--pink);font-weight:700;}
+  .wait{color:var(--gold);}
+  button{display:block;width:100%;margin-top:14px;padding:14px;background:linear-gradient(135deg,var(--cyan),#2b9fd4);color:#06222e;border:none;border-radius:14px;font-size:16px;font-weight:900;cursor:pointer;}
+  button:active{transform:scale(.97);}
+  .log{background:#0b0e15;border-radius:10px;padding:10px;margin-top:10px;font-size:11px;color:var(--dim);font-family:monospace;max-height:200px;overflow-y:auto;line-height:1.7;white-space:pre-wrap;word-break:break-all;}
+  .tip{font-size:12px;color:var(--dim);line-height:1.8;margin-top:10px;padding:10px 12px;background:rgba(255,209,102,.06);border-radius:10px;border:1px solid rgba(255,209,102,.2);}
+  .tip b{color:var(--gold);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>环境<span>自检</span></h1>
+  <div class="sub">把结果截图发给助手，一次定位所有问题</div>
+
+  <div class="check">
+    <div class="row"><b>浏览器环境</b><span id="rBrowser" class="wait">检测中…</span></div>
+    <div class="row"><b>页面协议</b><span id="rProto" class="wait">检测中…</span></div>
+    <div class="row"><b>安全上下文(定位权限)</b><span id="rSecure" class="wait">检测中…</span></div>
+  </div>
+
+  <div class="check">
+    <div class="row"><b>定位 API</b><span id="rGeo" class="wait">未测试</span></div>
+    <div class="row"><b>定位权限</b><span id="rPerm" class="wait">未测试</span></div>
+    <div class="row"><b>实际定位</b><span id="rPos" class="wait">未测试</span></div>
+    <div class="row"><b>精度</b><span id="rAcc" class="wait">—</span></div>
+  </div>
+
+  <div class="check">
+    <div class="row"><b>地图瓦片(高德)</b><span id="rTileA" class="wait">未测试</span></div>
+    <div class="row"><b>地图瓦片(OSM备用)</b><span id="rTileB" class="wait">未测试</span></div>
+    <div class="row"><b>网络出口</b><span id="rNet" class="wait">未测试</span></div>
+  </div>
+
+  <button id="go">开始全面自检</button>
+
+  <div class="log" id="log">等待开始…</div>
+
+  <div class="tip" id="tips">
+    <b>提示：</b>如果「浏览器环境」显示微信内置浏览器，GPS 和地图大概率失效——请点右上角 ⋯ → 在 Safari 中打开。
+  </div>
+</div>
+<script>
+'use strict';
+var $=function(id){return document.getElementById(id);};
+function log(msg){
+  var el=$('log');
+  el.textContent+='['+new Date().toLocaleTimeString()+'] '+msg+'\n';
+  el.scrollTop=el.scrollHeight;
+}
+function set(id,state,txt){
+  var el=$(id);
+  el.className=state;
+  el.textContent=txt;
+  log((id.replace('r',''))+': '+txt);
+}
+
+/* 浏览器检测 */
+(function(){
+  var ua=navigator.userAgent;
+  var isWX=/MicroMessenger/i.test(ua);
+  var isIOS=/iPhone|iPad|iPod/i.test(ua);
+  var isSafari=/Safari/i.test(ua)&&!/Chrome|CriOS|Edg/i.test(ua);
+  var name=(isWX?'微信内置浏览器(问题元凶!)':isSafari?'Safari':/CriOS|Chrome/.test(ua)?'Chrome':'其他WebView');
+  set('rBrowser',isWX?'bad':isSafari?'ok':'wait',name+(isIOS?' · iOS':' · 其他'));
+})();
+
+/* 协议 */
+(function(){
+  var p=location.protocol;
+  set('rProto',p==='https:'?'ok':'bad',p+' '+(p==='https:'?'✓':'(需https)'));
+})();
+
+/* 安全上下文 */
+(function(){
+  var s=window.isSecureContext;
+  set('rSecure',s?'ok':'bad',s?'✓ 可以定位':'✗ 无法定位(需https)');
+})();
+
+$('go').onclick=function(){
+  log('=== 开始自检 ===');
+
+  /* 权限查询 */
+  if(navigator.permissions&&navigator.permissions.query){
+    navigator.permissions.query({name:'geolocation'}).then(function(p){
+      set('rPerm',p.state==='granted'?'ok':p.state==='denied'?'bad':'wait',p.state==='granted'?'已授权':p.state==='denied'?'被拒绝!去设置开':'待询问');
+    }).catch(function(e){
+      set('rPerm','wait','查询失败:'+e.name);
+    });
+  }
+
+  /* 单次定位 */
+  if(navigator.geolocation){
+    set('rGeo','wait','测试中…');
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var c=pos.coords;
+      set('rGeo','ok','✓ 可用');
+      set('rPos','ok','✓ 拿到位置');
+      set('rAcc',c.accuracy<=30?'ok':c.accuracy<=100?'wait':'bad','±'+Math.round(c.accuracy)+'m'+(c.accuracy>100?' (太差)':''));
+      log('lat='+c.latitude.toFixed(5)+' lng='+c.longitude.toFixed(5));
+      log('首次定位时间: '+(pos.timestamp?new Date(pos.timestamp).toLocaleTimeString():'—'));
+      testTiles(c.latitude,c.longitude);
+    },function(err){
+      set('rGeo','bad','✗ 失败');
+      var m={1:'权限被拒绝(去 设置→隐私→定位服务 开)',2:'位置不可用',3:'超时'};
+      set('rPos','bad',m[err.code]||('错误'+err.code));
+      set('rAcc','bad','—');
+      /* 拿不到位置也测瓦片(用北京坐标) */
+      testTiles(39.9042,116.407);
+    },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  }else{
+    set('rGeo','bad','✗ 不支持');
+  }
+
+  /* 网络出口 */
+  fetch('https://api.netlify.com/api/v1/health',{method:'HEAD',mode:'cors'}).then(function(r){
+    set('rNet','ok','✓ 通');
+  }).catch(function(){
+    /* 备用:测任意 https */
+    set('rNet','wait','netlify api 不通(可能正常)');
+  });
+
+  function testTiles(lat,lng){
+    /* 直接 fetch 高德瓦片 URL(算 z/x/y) */
+    var z=15;
+    var n=Math.pow(2,z);
+    var xtile=Math.floor((lng+180)/360*n);
+    var latRad=lat*Math.PI/180;
+    var ytile=Math.floor((1-Math.log(Math.tan(latRad)+1/Math.cos(latRad))/Math.PI)/2*n);
+    var urlA='https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x='+xtile+'&y='+ytile+'&z='+z;
+    var urlB='https://a.tile.openstreetmap.org/'+z+'/'+xtile+'/'+ytile+'.png';
+    /* 用 Image 加载(避开 CORS) */
+    imgTest(urlA,'rTileA','高德');
+    imgTest(urlB,'rTileB','OSM');
+  }
+  function imgTest(url,id,name){
+    var img=new Image();
+    img.onload=function(){set(id,'ok','✓ 加载成功');};
+    img.onerror=function(){set(id,'bad','✗ 加载失败');};
+    img.src=url+'&_t='+Date.now();
+    setTimeout(function(){
+      if(!img.complete&&img.naturalWidth===0){set(id,'wait','超时(5s)');}
+    },5000);
+  }
+};
+</script>
+</body>
+</html>
